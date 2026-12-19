@@ -321,7 +321,7 @@ export const RU_MESSAGES = {
   'settings.backupImportMessage': 'Это заменит все избранное, папки, аккаунты и настройки на этом устройстве резервной копией от {date}.',
   'settings.backupImportNewerVersion': 'Эта резервная копия создана версией приложения {version}, более новой, чем установленная — некоторые настройки могут восстановиться некорректно.',
   'settings.backupImportConfirm': 'Заменить всё',
-  'settings.backupImportFailed': 'Восстановление не удалось. Ничего не изменено.',
+  'settings.backupImportFailed': 'Восстановление не удалось на шаге {step} ({detail}). Ничего не изменено.',
   'settings.backupImportSuccess': 'Восстановлено. Перезагрузка…',
   'settings.backupImportPasswordsExcluded': 'Восстановлено, но пароли не были включены в эту копию — введите их заново в настройках.',
   'settings.resetApp': 'Сбросить приложение',

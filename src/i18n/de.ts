@@ -315,7 +315,7 @@ export const DE_MESSAGES = {
   'settings.backupImportMessage': 'Dies ersetzt jeden Favoriten, Ordner, jedes Konto und jede Einstellung auf diesem Gerät durch die Sicherung vom {date}.',
   'settings.backupImportNewerVersion': 'Diese Sicherung wurde mit App-Version {version} erstellt, neuer als die installierte — manche Einstellungen werden möglicherweise nicht korrekt wiederhergestellt.',
   'settings.backupImportConfirm': 'Alles ersetzen',
-  'settings.backupImportFailed': 'Die Wiederherstellung ist fehlgeschlagen. Es wurde nichts geändert.',
+  'settings.backupImportFailed': 'Die Wiederherstellung ist bei Schritt {step} fehlgeschlagen ({detail}). Es wurde nichts geändert.',
   'settings.backupImportSuccess': 'Wiederhergestellt. Wird neu geladen…',
   'settings.backupImportPasswordsExcluded': 'Wiederhergestellt, aber Passwörter waren nicht in dieser Sicherung enthalten — gib sie erneut in den Einstellungen ein.',
   'settings.resetApp': 'App zurücksetzen',

@@ -24,6 +24,7 @@ import { SetupClient } from '../services/setup-client';
 import { BackupClient } from '../services/backup-client';
 import {
   applyImportPayload,
+  BackupImportError,
   buildExportPayload,
   validateImportPayload,
   type SettingsBackupPayload,
@@ -2232,7 +2233,13 @@ export class Settings {
         'operation=apply',
         err,
       );
-      showToast(t('settings.backupImportFailed'));
+      const step = err instanceof BackupImportError
+        ? (err.store ? `${err.step}/${err.store}` : err.step)
+        : 'apply';
+      const detail = err instanceof BackupImportError
+        ? err.detail
+        : err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      showToast(t('settings.backupImportFailed', { step, detail }), 8000);
       this.resetBackupPanel();
       return;
     }

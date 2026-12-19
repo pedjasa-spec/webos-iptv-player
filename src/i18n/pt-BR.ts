@@ -315,7 +315,7 @@ export const PT_BR_MESSAGES = {
   'settings.backupImportMessage': 'Isso substitui todos os favoritos, pastas, contas e preferências deste dispositivo pelo backup de {date}.',
   'settings.backupImportNewerVersion': 'Esse backup foi feito com a versão {version} do app, mais nova que a instalada — algumas configurações podem não ser restauradas corretamente.',
   'settings.backupImportConfirm': 'Substituir tudo',
-  'settings.backupImportFailed': 'A restauração falhou. Nada foi alterado.',
+  'settings.backupImportFailed': 'A restauração falhou na etapa {step} ({detail}). Nada foi alterado.',
   'settings.backupImportSuccess': 'Restaurado. Recarregando…',
   'settings.backupImportPasswordsExcluded': 'Restaurado, mas as senhas não estavam incluídas neste backup — digite-as novamente nas configurações.',
   'settings.resetApp': 'Redefinir aplicativo',

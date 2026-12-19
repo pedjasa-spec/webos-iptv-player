@@ -312,7 +312,7 @@ export const ZH_CN_MESSAGES = {
   'settings.backupImportMessage': '此操作将用 {date} 的备份替换此设备上的所有收藏、文件夹、账户和偏好设置。',
   'settings.backupImportNewerVersion': '该备份由应用版本 {version} 创建，比当前安装的版本更新 — 部分设置可能无法正确恢复。',
   'settings.backupImportConfirm': '全部替换',
-  'settings.backupImportFailed': '恢复失败，未做任何更改。',
+  'settings.backupImportFailed': '恢复在步骤 {step} 失败（{detail}），未做任何更改。',
   'settings.backupImportSuccess': '已恢复，正在重新加载…',
   'settings.backupImportPasswordsExcluded': '已恢复，但此备份不含密码 — 请在设置中重新输入。',
   'settings.resetApp': '重置应用',

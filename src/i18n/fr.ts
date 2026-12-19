@@ -315,7 +315,7 @@ export const FR_MESSAGES = {
   'settings.backupImportMessage': 'Ceci remplace tous les favoris, dossiers, comptes et préférences de cet appareil par la sauvegarde du {date}.',
   'settings.backupImportNewerVersion': "Cette sauvegarde a été créée avec la version {version} de l'appli, plus récente que celle installée — certains réglages pourraient ne pas être restaurés correctement.",
   'settings.backupImportConfirm': 'Tout remplacer',
-  'settings.backupImportFailed': "La restauration a échoué. Rien n'a été modifié.",
+  'settings.backupImportFailed': "La restauration a échoué à l'étape {step} ({detail}). Rien n'a été modifié.",
   'settings.backupImportSuccess': 'Restauré. Rechargement…',
   'settings.backupImportPasswordsExcluded': "Restauré, mais les mots de passe n'étaient pas inclus dans cette sauvegarde — ressaisissez-les dans les paramètres.",
   'settings.resetApp': 'Réinitialiser l’application',

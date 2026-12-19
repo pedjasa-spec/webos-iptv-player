@@ -3,11 +3,17 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { PlaylistEntry } from '../types';
 import { StorageService } from './storage-service';
-import { clearAllUserData, flushUserDataWrites, loadAllUserRecords } from './idb-user-data';
+import {
+  clearAllUserData,
+  flushUserDataWrites,
+  loadAllUserRecords,
+  type UserDataRecord,
+} from './idb-user-data';
 import { clearAllCachedData } from './idb-cache';
 import { CONFIG } from '../config';
 import {
   applyImportPayload,
+  BackupImportError,
   buildExportPayload,
   isNewerVersion,
   validateImportPayload,
@@ -183,6 +189,35 @@ describe('settings-backup', () => {
       expect(records.favorites.map(r => r.key)).toEqual(['favorite:kept-channel']);
 
       setAutoPlay.mockRestore();
+    });
+
+    it('names the store and changes nothing when a backup record has no key', async () => {
+      StorageService.toggleFavorite('kept-channel');
+      StorageService.setTheme('kept-theme');
+      await flushUserDataWrites();
+
+      const payload = await buildExportPayload(true);
+      payload.localStorage.iptv_theme = 'attempted-theme';
+      payload.userData.reminders = [{ value: true } as unknown as UserDataRecord];
+
+      const err = await applyImportPayload(payload).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BackupImportError);
+      expect(err).toMatchObject({ step: 'check_backup', store: 'reminders' });
+
+      expect(StorageService.getTheme()).toBe('kept-theme');
+      const records = await loadAllUserRecords();
+      expect(records.favorites.map(r => r.key)).toEqual(['favorite:kept-channel']);
+    });
+
+    it('skips stores the current schema does not know', async () => {
+      const payload = await buildExportPayload(true);
+      (payload.userData as Record<string, UserDataRecord[]>)['future-store'] = [
+        { key: 'x', value: 1 },
+      ];
+      payload.userData.favorites = [{ key: 'favorite:ch1', value: true }];
+      await applyImportPayload(payload);
+      const records = await loadAllUserRecords();
+      expect(records.favorites.map(r => r.key)).toEqual(['favorite:ch1']);
     });
   });
 });

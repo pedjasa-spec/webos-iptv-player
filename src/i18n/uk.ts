@@ -321,7 +321,7 @@ export const UK_MESSAGES = {
   'settings.backupImportMessage': 'Це замінить усі улюблені, папки, акаунти та налаштування на цьому пристрої резервною копією від {date}.',
   'settings.backupImportNewerVersion': 'Цю резервну копію створено версією застосунку {version}, новішою за встановлену — деякі налаштування можуть відновитися некоректно.',
   'settings.backupImportConfirm': 'Замінити все',
-  'settings.backupImportFailed': 'Відновлення не вдалося. Нічого не змінено.',
+  'settings.backupImportFailed': 'Відновлення не вдалося на кроці {step} ({detail}). Нічого не змінено.',
   'settings.backupImportSuccess': 'Відновлено. Перезавантаження…',
   'settings.backupImportPasswordsExcluded': 'Відновлено, але паролі не були включені в цю копію — введіть їх знову в налаштуваннях.',
   'settings.resetApp': 'Скинути застосунок',

@@ -318,7 +318,7 @@ export const EN_MESSAGES = {
   'settings.backupImportMessage': 'This replaces every favorite, folder, account, and preference on this device with the backup from {date}.',
   'settings.backupImportNewerVersion': 'This backup was made with app version {version}, newer than what is installed — some settings may not restore correctly.',
   'settings.backupImportConfirm': 'Replace everything',
-  'settings.backupImportFailed': 'The restore failed. Nothing was changed.',
+  'settings.backupImportFailed': 'The restore failed at step {step} ({detail}). Nothing was changed.',
   'settings.backupImportSuccess': 'Restored. Reloading…',
   'settings.backupImportPasswordsExcluded': 'Restored, but passwords were not included in this backup — enter them again in Settings.',
   'settings.resetApp': 'Reset App',

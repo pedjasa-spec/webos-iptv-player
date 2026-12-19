@@ -315,7 +315,7 @@ export const IT_MESSAGES = {
   'settings.backupImportMessage': 'Questo sostituisce tutti i preferiti, le cartelle, gli account e le impostazioni su questo dispositivo con il backup del {date}.',
   'settings.backupImportNewerVersion': "Questo backup è stato creato con la versione {version} dell'app, più recente di quella installata — alcune impostazioni potrebbero non essere ripristinate correttamente.",
   'settings.backupImportConfirm': 'Sostituisci tutto',
-  'settings.backupImportFailed': 'Il ripristino non è riuscito. Non è stato modificato nulla.',
+  'settings.backupImportFailed': 'Il ripristino non è riuscito al passaggio {step} ({detail}). Non è stato modificato nulla.',
   'settings.backupImportSuccess': 'Ripristinato. Ricaricamento…',
   'settings.backupImportPasswordsExcluded': 'Ripristinato, ma questo backup non includeva le password — inseriscile di nuovo nelle impostazioni.',
   'settings.resetApp': 'Reimposta app',

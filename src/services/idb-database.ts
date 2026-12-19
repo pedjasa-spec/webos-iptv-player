@@ -48,97 +48,168 @@ function ensureCacheIndexes(store: IDBObjectStore): void {
   }
 }
 
-export function openPersistenceDb(): Promise<IDBDatabase | null> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') {
-      log.warn(
-        'IndexedDB unavailable',
-        'event=persistence.db.unavailable',
-        'operation=open',
-      );
-      resolve(null);
-      return;
+const REQUIRED_STORES: readonly string[] = [
+  ...CACHE_STORES,
+  CACHE_META_STORE,
+  ...USER_DATA_STORES,
+  USER_META_STORE,
+];
+
+let lastOpenFailure: string | null = null;
+
+/** Why the last open attempt failed (e.g. "VersionError: ..."), or null. */
+export function getPersistenceOpenFailure(): string | null {
+  return lastOpenFailure;
+}
+
+export function describeIdbError(err: unknown): string {
+  if (err && typeof err === 'object' && 'name' in err) {
+    const { name, message } = err as { name: unknown; message?: unknown };
+    const text = typeof message === 'string' && message ? `: ${message}` : '';
+    return `${String(name)}${text}`;
+  }
+  return String(err);
+}
+
+function upgradeSchema(req: IDBOpenDBRequest, event: IDBVersionChangeEvent): void {
+  log.info(
+    'Upgrading persistence database',
+    'event=persistence.db.upgrade',
+    `from=${event.oldVersion}`,
+    `to=${event.newVersion ?? DB_VERSION}`,
+  );
+  const db = req.result;
+  const tx = req.transaction;
+  if (!tx) return;
+  for (const storeName of CACHE_STORES) {
+    let store: IDBObjectStore;
+    if (!db.objectStoreNames.contains(storeName)) {
+      store = db.createObjectStore(storeName, {
+        keyPath: cacheKeyPath(storeName),
+      });
+    } else {
+      store = tx.objectStore(storeName);
     }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (event) => {
-      log.info(
-        'Upgrading persistence database',
-        'event=persistence.db.upgrade',
-        `from=${event.oldVersion}`,
-        `to=${DB_VERSION}`,
-      );
-      const db = req.result;
-      const tx = req.transaction;
-      if (!tx) return;
-      for (const storeName of CACHE_STORES) {
-        let store: IDBObjectStore;
-        if (!db.objectStoreNames.contains(storeName)) {
-          store = db.createObjectStore(storeName, {
-            keyPath: cacheKeyPath(storeName),
-          });
-        } else {
-          store = tx.objectStore(storeName);
-        }
-        ensureCacheIndexes(store);
-      }
-      if (!db.objectStoreNames.contains(CACHE_META_STORE)) {
-        db.createObjectStore(CACHE_META_STORE, { keyPath: 'category' });
-      }
-      for (const storeName of USER_DATA_STORES) {
-        if (db.objectStoreNames.contains(storeName)) continue;
-        const store = db.createObjectStore(storeName, { keyPath: 'key' });
-        if (storeName === 'watchlist') store.createIndex('scope', 'scope');
-        if (storeName === 'playback-progress') {
-          store.createIndex('expiresAt', 'expiresAt');
-          store.createIndex('updatedAt', 'updatedAt');
-        }
-        if (storeName === 'recently-watched') store.createIndex('updatedAt', 'updatedAt');
-      }
-      if (!db.objectStoreNames.contains(USER_META_STORE)) {
-        db.createObjectStore(USER_META_STORE, { keyPath: 'key' });
-      }
-    };
+    ensureCacheIndexes(store);
+  }
+  if (!db.objectStoreNames.contains(CACHE_META_STORE)) {
+    db.createObjectStore(CACHE_META_STORE, { keyPath: 'category' });
+  }
+  for (const storeName of USER_DATA_STORES) {
+    if (db.objectStoreNames.contains(storeName)) continue;
+    const store = db.createObjectStore(storeName, { keyPath: 'key' });
+    if (storeName === 'watchlist') store.createIndex('scope', 'scope');
+    if (storeName === 'playback-progress') {
+      store.createIndex('expiresAt', 'expiresAt');
+      store.createIndex('updatedAt', 'updatedAt');
+    }
+    if (storeName === 'recently-watched') store.createIndex('updatedAt', 'updatedAt');
+  }
+  if (!db.objectStoreNames.contains(USER_META_STORE)) {
+    db.createObjectStore(USER_META_STORE, { keyPath: 'key' });
+  }
+}
+
+function requestOpen(version?: number): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = version === undefined
+      ? indexedDB.open(DB_NAME)
+      : indexedDB.open(DB_NAME, version);
+    let settled = false;
+    req.onupgradeneeded = (event) => upgradeSchema(req, event);
     req.onsuccess = () => {
-      const db = req.result;
-      db.onversionchange = () => {
-        db.close();
-        dbPromise = null;
-      };
-      // The browser can close a connection on its own — e.g. suspending an
-      // open connection when webOS backgrounds the app. Without this, every
-      // read/write after that keeps reusing the dead connection and fails
-      // with "The database connection is closing" until the app relaunches.
-      // Clearing the cache here lets the next call reconnect instead.
-      db.onclose = () => {
-        log.warn(
-          'Connection closed unexpectedly',
-          'event=persistence.db.closed.unexpected',
-          'operation=open',
-        );
-        dbPromise = null;
-      };
-      resolve(db);
+      // A late success after "blocked" was already reported must not leak.
+      if (settled) {
+        req.result.close();
+        return;
+      }
+      settled = true;
+      resolve(req.result);
     };
     req.onerror = () => {
-      log.warn(
-        'Open failed',
-        'event=persistence.db.open.failed',
-        'operation=open',
-        req.error,
-      );
-      dbPromise = null;
-      resolve(null);
+      settled = true;
+      reject(req.error ?? new Error('IndexedDB open failed'));
     };
     req.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      const err = new Error('another connection holds an older version open');
+      err.name = 'BlockedError';
+      reject(err);
+    };
+  });
+}
+
+async function connect(): Promise<IDBDatabase> {
+  try {
+    return await requestOpen(DB_VERSION);
+  } catch (err) {
+    if (!(err && typeof err === 'object' && (err as { name?: unknown }).name === 'VersionError')) {
+      throw err;
+    }
+  }
+  // Another build of this app id (e.g. upstream) already upgraded the shared
+  // database past DB_VERSION. IndexedDB never downgrades, so a fixed-version
+  // open would fail forever: adopt the stored version and add on top of it
+  // only the stores this build is missing.
+  const current = await requestOpen();
+  const missing = REQUIRED_STORES.filter(name => !current.objectStoreNames.contains(name));
+  log.warn(
+    'Stored database is newer than this build',
+    'event=persistence.db.version.newer',
+    `stored=${current.version}`,
+    `expected=${DB_VERSION}`,
+    `missing=${missing.join(',') || 'none'}`,
+  );
+  if (!missing.length) return current;
+  const next = current.version + 1;
+  current.close();
+  return requestOpen(next);
+}
+
+export function openPersistenceDb(): Promise<IDBDatabase | null> {
+  if (dbPromise) return dbPromise;
+  if (typeof indexedDB === 'undefined') {
+    lastOpenFailure = 'IndexedDB is not supported';
+    log.warn(
+      'IndexedDB unavailable',
+      'event=persistence.db.unavailable',
+      'operation=open',
+    );
+    dbPromise = Promise.resolve(null);
+    return dbPromise;
+  }
+  dbPromise = connect().then((db) => {
+    lastOpenFailure = null;
+    db.onversionchange = () => {
+      db.close();
+      dbPromise = null;
+    };
+    // The browser can close a connection on its own — e.g. suspending an
+    // open connection when webOS backgrounds the app. Without this, every
+    // read/write after that keeps reusing the dead connection and fails
+    // with "The database connection is closing" until the app relaunches.
+    // Clearing the cache here lets the next call reconnect instead.
+    db.onclose = () => {
       log.warn(
-        'Open blocked',
-        'event=persistence.db.open.blocked',
+        'Connection closed unexpectedly',
+        'event=persistence.db.closed.unexpected',
         'operation=open',
       );
       dbPromise = null;
-      resolve(null);
     };
+    return db;
+  }, (err: unknown) => {
+    lastOpenFailure = describeIdbError(err);
+    const blocked = (err as { name?: unknown } | null)?.name === 'BlockedError';
+    log.warn(
+      blocked ? 'Open blocked' : 'Open failed',
+      blocked ? 'event=persistence.db.open.blocked' : 'event=persistence.db.open.failed',
+      'operation=open',
+      `reason=${lastOpenFailure}`,
+    );
+    dbPromise = null;
+    return null;
   });
   return dbPromise;
 }

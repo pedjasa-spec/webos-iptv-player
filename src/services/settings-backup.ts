@@ -5,7 +5,13 @@ import type { OverlayStyle, TextSize } from '../config/themes';
 import type { OnlineSubtitleConfig } from './subtitle-search/types';
 import { StorageService } from './storage-service';
 import { loadAllUserRecords, replaceAllUserData, type UserDataRecord } from './idb-user-data';
-import type { UserDataStore } from './idb-database';
+import {
+  describeIdbError,
+  getPersistenceOpenFailure,
+  openPersistenceDb,
+  USER_DATA_STORES,
+  type UserDataStore,
+} from './idb-database';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('SettingsBackup');
@@ -160,6 +166,59 @@ function writeLocalStorage(ls: SettingsBackupLocalStorage): void {
   if (ls.iptv_channel_cycle_mode) StorageService.setChannelCycleMode(ls.iptv_channel_cycle_mode);
 }
 
+export type BackupImportStep =
+  | 'open_database'
+  | 'check_backup'
+  | 'read_current'
+  | 'write_user_data'
+  | 'write_preferences';
+
+/** Names the restore step (and store, when known) that failed, so the toast
+ *  can say more than "it failed". */
+export class BackupImportError extends Error {
+  readonly step: BackupImportStep;
+  readonly store: string | null;
+  readonly detail: string;
+
+  constructor(step: BackupImportStep, detail: string, store: string | null = null) {
+    super(`${step}${store ? ` (${store})` : ''}: ${detail}`);
+    this.name = 'BackupImportError';
+    this.step = step;
+    this.store = store;
+    this.detail = detail;
+  }
+}
+
+// Every user-data store is keyed by `key`; a record without one would make
+// put() throw DataError and abort the whole transaction, so reject the file
+// up front and name the store instead.
+function checkUserData(userData: Partial<Record<string, unknown>>): void {
+  for (const storeName of USER_DATA_STORES) {
+    const records = userData[storeName];
+    if (records === undefined) continue;
+    if (!Array.isArray(records)) {
+      throw new BackupImportError('check_backup', 'not a list', storeName);
+    }
+    for (const record of records) {
+      const key = record && typeof record === 'object'
+        ? (record as { key?: unknown }).key
+        : undefined;
+      if (typeof key !== 'string' && typeof key !== 'number') {
+        throw new BackupImportError('check_backup', 'record without a key', storeName);
+      }
+    }
+  }
+  const unknown = Object.keys(userData)
+    .filter(name => (USER_DATA_STORES as readonly string[]).indexOf(name) === -1);
+  if (unknown.length) {
+    log.warn(
+      'Backup holds stores this version does not know; skipping them',
+      'event=backup.import.unknown_stores',
+      `stores=${unknown.join(',')}`,
+    );
+  }
+}
+
 /**
  * Replaces every setting/personal-data record with the imported ones.
  * Neither storage layer can share one platform transaction, so this is a
@@ -178,10 +237,28 @@ function writeLocalStorage(ls: SettingsBackupLocalStorage): void {
  * StorageService before that reload returns stale values.
  */
 export async function applyImportPayload(payload: SettingsBackupPayload): Promise<void> {
+  checkUserData(payload.userData);
+  // loadAllUserRecords() quietly returns empty lists without a database,
+  // which would make the rollback snapshot below wipe everything.
+  if (!await openPersistenceDb()) {
+    throw new BackupImportError(
+      'open_database',
+      getPersistenceOpenFailure() ?? 'IndexedDB unavailable',
+    );
+  }
   const previousLocalStorage = snapshotLocalStorage();
-  const previousUserData = await loadAllUserRecords();
+  let previousUserData: Awaited<ReturnType<typeof loadAllUserRecords>>;
+  try {
+    previousUserData = await loadAllUserRecords();
+  } catch (err) {
+    throw new BackupImportError('read_current', describeIdbError(err));
+  }
 
-  await replaceAllUserData(payload.userData);
+  try {
+    await replaceAllUserData(payload.userData);
+  } catch (err) {
+    throw new BackupImportError('write_user_data', describeIdbError(err));
+  }
 
   try {
     writeLocalStorage(payload.localStorage);
@@ -203,6 +280,6 @@ export async function applyImportPayload(payload: SettingsBackupPayload): Promis
         rollbackErr,
       );
     }
-    throw err;
+    throw new BackupImportError('write_preferences', describeIdbError(err));
   }
 }
